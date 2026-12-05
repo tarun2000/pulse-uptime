@@ -42,11 +42,13 @@ export default {
         ping: { "75%, 100%": { transform: "scale(2.4)", opacity: "0" } },
         shimmer: { "100%": { transform: "translateX(100%)" } },
         "tick-in": { from: { transform: "scaleY(0.2)", opacity: "0" }, to: { transform: "scaleY(1)", opacity: "1" } },
+        "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
       },
       animation: {
         ping: "ping 1.8s cubic-bezier(0,0,0.2,1) infinite",
         shimmer: "shimmer 1.4s infinite",
         "tick-in": "tick-in 300ms ease-out",
+        "fade-in": "fade-in 400ms ease-out",
       },
     },
   },

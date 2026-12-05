@@ -151,7 +151,7 @@ export function LandingDemo() {
           <div className="px-4 py-2.5 text-xs font-medium">Activity</div>
           <ol className="space-y-2 px-4 pb-4" aria-live="polite">
             {log.map((l, i) => (
-              <li key={`${l.t}-${l.text}-${i}`} className={cn("flex gap-2.5 text-xs leading-5", i === 0 && "animate-[tick-in_300ms_ease-out]")}>
+              <li key={`${l.t}-${l.text}-${i}`} className={cn("flex gap-2.5 text-xs leading-5", i === 0 && "animate-fade-in")}>
                 <span className="num shrink-0 text-faint">{l.t}</span>
                 <span className={cn(l.tone === "down" && "text-down", l.tone === "up" && "text-up", l.tone === "warn" && "text-warn", l.tone === "muted" && "text-muted")}>{l.text}</span>
               </li>
