@@ -150,7 +150,7 @@ The live demo runs on free tiers. Everything redeploys automatically on every pu
 | --- | --- | --- |
 | Web (Next.js) | Vercel | Root directory `apps/web`. Proxies `/api/*` to the API, so session cookies are first-party. |
 | API + worker + demo server | Render (free web service) | One container (`PULSE_SERVICE=all`, [docker/all-in-one.mjs](docker/all-in-one.mjs)), defined in [render.yaml](render.yaml). Deploys after CI passes. |
-| Postgres | Supabase (free) | Session pooler URL. Migrations and the demo seed run on start. |
+| Postgres | Supabase (free) | Give it the session pooler URL (port 5432). The app derives the transaction pooler URL (6543) for runtime queries, since the session pooler allows only 15 clients; migrations and the seed run on start. |
 | Redis | Redis Cloud (free, 30 MB) | BullMQ queues, rate limits, caches and the realtime fan-out. |
 
 Why one container? Render's free tier allows one always-on service per workspace, and Pulse's checker must run continuously. In a paid setup the API, the worker and the demo server are separate services, as in `docker-compose.yml`, and the worker scales horizontally.

@@ -13,28 +13,56 @@ if [ "$PULSE_SERVICE" = "all" ] && [ -z "$FLAKY_URL" ] && [ -n "${APP_PUBLIC_API
   export FLAKY_URL
 fi
 
-# Append a connection cap unless the URL already has one (pooled databases have tight limits).
-with_limit() {
+# Append a query parameter unless the URL already has it.
+with_param() {
   case "$1" in
-    *connection_limit=*) printf %s "$1" ;;
-    *\?*) printf %s "$1&connection_limit=$2" ;;
-    *) printf %s "$1?connection_limit=$2" ;;
+    *[?\&]"${2%%=*}"=*) printf %s "$1" ;;
+    *\?*) printf %s "$1&$2" ;;
+    *) printf %s "$1?$2" ;;
   esac
 }
 
+# Supabase's session pooler (port 5432) allows only 15 clients for the whole project, and old and
+# new containers overlap during a deploy. So the app itself goes through the TRANSACTION pooler
+# (port 6543, many clients share the database connections), while migrations, which need a
+# session, keep using 5432 with a single connection.
+MIGRATE_DATABASE_URL="$(with_param "$DATABASE_URL" connection_limit=1)"
+case "$DATABASE_URL" in
+  *pooler.supabase.com:5432*)
+    DATABASE_URL="$(printf %s "$DATABASE_URL" | sed 's#pooler\.supabase\.com:5432#pooler.supabase.com:6543#')"
+    DATABASE_URL="$(with_param "$DATABASE_URL" pgbouncer=true)"
+    export DATABASE_URL
+    echo "database: app via Supabase transaction pooler (6543), migrations via session pooler (5432)"
+    ;;
+esac
+
 if [ "$PULSE_SERVICE" != "worker" ] && [ "$RUN_MIGRATIONS" = "true" ]; then
   echo "applying migrations"
-  # Retry: during a deploy the previous container still holds connections for a few seconds.
   attempt=1
-  until (cd /repo/packages/db && DATABASE_URL="$(with_limit "$DATABASE_URL" 1)" npx prisma migrate deploy); do
-    [ "$attempt" -ge 5 ] && { echo "migrations failed after $attempt attempts" >&2; exit 1; }
+  while :; do
+    if out=$(cd /repo/packages/db && DATABASE_URL="$MIGRATE_DATABASE_URL" npx prisma migrate deploy 2>&1); then
+      printf '%s\n' "$out"
+      break
+    fi
+    printf '%s\n' "$out"
+    if [ "$attempt" -ge 4 ]; then
+      # The usual cause is the previous container still holding the session pooler's slots
+      # during a rolling deploy. Schema changes are rare; start anyway so the deploy can finish,
+      # and the next deploy applies anything pending.
+      if printf %s "$out" | grep -q "EMAXCONNSESSION\|max clients reached"; then
+        echo "WARNING: could not get a migration connection (pooler full); starting without migrating" >&2
+        break
+      fi
+      echo "migrations failed after $attempt attempts" >&2
+      exit 1
+    fi
     echo "migrate failed (attempt $attempt), retrying in $((attempt * 5))s"
     sleep $((attempt * 5))
     attempt=$((attempt + 1))
   done
   if [ "$RUN_SEED" = "true" ]; then
     echo "seeding demo data (existing demo data is kept)"
-    (cd /repo/packages/db && DATABASE_URL="$(with_limit "$DATABASE_URL" 2)" npx tsx prisma/seed.ts)
+    (cd /repo/packages/db && DATABASE_URL="$(with_param "$DATABASE_URL" connection_limit=2)" npx tsx prisma/seed.ts)
   fi
 fi
 
