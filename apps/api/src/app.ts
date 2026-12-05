@@ -63,9 +63,9 @@ export async function buildApp(ctx: AppContext, opts: FastifyServerOptions = {})
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return reply.code(409).send({ error: "conflict", message: "Already exists" });
     }
-    const status = (err as { statusCode?: number }).statusCode;
+    const { statusCode: status, message } = err as { statusCode?: number; message?: string };
     if (status && status < 500) {
-      return reply.code(status).send({ error: "request_error", message: err.message });
+      return reply.code(status).send({ error: "request_error", message: message ?? "Bad request" });
     }
     req.log.error({ err }, "unhandled error");
     return reply.code(500).send({ error: "internal_error", message: "Something went wrong" });

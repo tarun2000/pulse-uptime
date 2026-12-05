@@ -49,7 +49,7 @@ export async function channelRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = idParams.parse(req.params);
     const existing = await own(req.userId, id);
     const body = z
-      .object({ enabled: z.boolean().optional(), name: z.string().trim().min(1).max(80).optional(), config: z.record(z.string()).optional() })
+      .object({ enabled: z.boolean().optional(), name: z.string().trim().min(1).max(80).optional(), config: z.record(z.string(), z.string()).optional() })
       .parse(req.body);
     let config = existing.config as Record<string, string>;
     if (body.config) {

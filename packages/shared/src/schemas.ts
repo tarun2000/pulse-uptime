@@ -22,33 +22,40 @@ const intervalSchema = z.coerce
   .int()
   .refine((v) => (CHECK_INTERVALS as readonly number[]).includes(v), "Interval must be 30s, 1m or 5m");
 
-const monitorBase = z.object({
+// Field rules with NO defaults: the update schema is built from these, so a PATCH that sends only
+// { name } can never reset other fields (Zod 4 applies .default() even inside .partial()).
+const monitorFields = {
   name: z.string().trim().min(1, "Name is required").max(80),
   url: z.string().trim().url("Enter a full URL, e.g. https://example.com").max(2048),
-  method: z.enum(["GET", "HEAD"]).default("GET"),
-  intervalSeconds: intervalSchema.default(60),
-  timeoutMs: z.coerce.number().int().min(MIN_TIMEOUT_MS).max(MAX_TIMEOUT_MS).default(DEFAULT_TIMEOUT_MS),
-  expectedStatus: z
-    .string()
-    .trim()
-    .default("200-299")
-    .refine(isValidStatusSpec, 'Use codes or ranges like "200-299, 301"'),
+  method: z.enum(["GET", "HEAD"]),
+  intervalSeconds: intervalSchema,
+  timeoutMs: z.coerce.number().int().min(MIN_TIMEOUT_MS).max(MAX_TIMEOUT_MS),
+  expectedStatus: z.string().trim().refine(isValidStatusSpec, 'Use codes or ranges like "200-299, 301"'),
   keyword: z
     .string()
     .trim()
     .max(200)
     .nullish()
     .transform((v) => (v ? v : null)),
+};
+
+const monitorBase = z.object({
+  ...monitorFields,
+  method: monitorFields.method.default("GET"),
+  intervalSeconds: monitorFields.intervalSeconds.default(60),
+  timeoutMs: monitorFields.timeoutMs.default(DEFAULT_TIMEOUT_MS),
+  expectedStatus: monitorFields.expectedStatus.default("200-299"),
 });
 
-const monitorRefinements = <T extends z.ZodTypeAny>(schema: T) =>
+type RefinableMonitor = { keyword?: string | null; method?: string; timeoutMs?: number; intervalSeconds?: number };
+const monitorRefinements = <T extends z.ZodType<RefinableMonitor>>(schema: T) =>
   schema
     .refine(
-      (m: { keyword?: string | null; method?: string }) => !(m.keyword && m.method === "HEAD"),
+      (m) => !(m.keyword && m.method === "HEAD"),
       { message: "Keyword checks need GET (HEAD responses have no body)", path: ["keyword"] },
     )
     .refine(
-      (m: { timeoutMs?: number; intervalSeconds?: number }) =>
+      (m) =>
         m.timeoutMs === undefined || m.intervalSeconds === undefined || m.timeoutMs < m.intervalSeconds * 1000,
       { message: "Timeout must be shorter than the interval", path: ["timeoutMs"] },
     );
@@ -56,8 +63,9 @@ const monitorRefinements = <T extends z.ZodTypeAny>(schema: T) =>
 export const createMonitorSchema = monitorRefinements(monitorBase);
 export type CreateMonitorInput = z.input<typeof monitorBase>;
 
-export const updateMonitorSchema = monitorRefinements(monitorBase.partial());
-export type UpdateMonitorInput = z.input<ReturnType<typeof monitorBase.partial>>;
+const monitorUpdateBase = z.object(monitorFields).partial();
+export const updateMonitorSchema = monitorRefinements(monitorUpdateBase);
+export type UpdateMonitorInput = z.input<typeof monitorUpdateBase>;
 
 export const alertChannelSchema = z.discriminatedUnion("type", [
   z.object({
