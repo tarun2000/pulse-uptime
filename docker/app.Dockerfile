@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# One Dockerfile, several targets:  api | worker | migrate | web
+# One Dockerfile, several targets:  api | worker | migrate | web | server (default, last stage)
 # Build stages share the dependency layer so a rebuild after a code change is fast.
 
 FROM node:22-bookworm-slim AS base
@@ -50,9 +50,10 @@ CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts"]
 # ── Web: Next.js standalone output ────────────────────────────────────────────
 FROM deps AS build-web
 COPY . .
-# Baked into the client bundle at build time: where the *browser* reaches the API.
-ARG NEXT_PUBLIC_API_URL=http://localhost:4000
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# Baked in at build time: where the Next server proxies /api/* and where browsers open the socket.
+ARG API_INTERNAL_URL=http://api:4000
+ARG NEXT_PUBLIC_REALTIME_URL=http://localhost:4000
+ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_REALTIME_URL=$NEXT_PUBLIC_REALTIME_URL
 RUN pnpm --filter @pulse/web build
 
 FROM node:22-bookworm-slim AS web
@@ -64,3 +65,12 @@ COPY --from=build-web --chown=node:node /repo/apps/web/public ./apps/web/public
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
+
+# ── Generic server image (the default target, used by PaaS hosts such as Railway) ─
+# One image for both services: PULSE_SERVICE=api|worker picks the entrypoint. With
+# RUN_MIGRATIONS=true the api applies migrations and the idempotent seed before starting.
+FROM build-server AS server
+ENV NODE_ENV=production PULSE_SERVICE=api
+RUN chown -R node:node /repo/packages/db
+USER node
+CMD ["sh", "/repo/docker/start-server.sh"]

@@ -10,7 +10,7 @@ import { cn, formatDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-const API = process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
 
 async function load(slug: string): Promise<PublicStatusPageDTO | null> {
   const res = await fetch(`${API}/public/status/${encodeURIComponent(slug)}`, { cache: "no-store" }).catch(() => null);

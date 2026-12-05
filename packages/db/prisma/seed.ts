@@ -70,7 +70,7 @@ const flakyIncidents: IncidentSpec[] = Array.from({ length: 34 }, (_, i) => {
 const MONITORS: MonitorSpec[] = [
   {
     name: "Flaky demo server",
-    url: "http://flaky:8080/health",
+    url: process.env.FLAKY_URL ?? "http://flaky:8080/health",
     intervalSeconds: 30,
     baseMs: 110,
     jitter: 0.45,

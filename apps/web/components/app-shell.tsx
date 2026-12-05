@@ -99,6 +99,33 @@ function Sidebar({ onNavigate, onOpenPalette, onSignOut }: { onNavigate?: () => 
   );
 }
 
+/** Shown to everyone browsing the shared demo account, which is read-only on the public deployment. */
+function DemoBanner({ onSignOut }: { onSignOut: () => void }) {
+  const { data: me } = useMe();
+  if (me?.email !== "demo@pulse.dev") return null;
+  return (
+    <div className="border-b border-line bg-sunken/70">
+      <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 text-xs sm:px-8">
+        <span className="text-muted">
+          {me.readOnly
+            ? "You're in the shared demo account. These monitors are live; changes are turned off."
+            : "You're in the shared demo account. These monitors are live."}
+        </span>
+        <button
+          type="button"
+          onClick={async () => {
+            await onSignOut();
+            window.location.href = "/signup";
+          }}
+          className="font-medium text-fg underline underline-offset-2"
+        >
+          Create your own account
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -159,6 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Search className="size-4" />
             </button>
           </header>
+          <DemoBanner onSignOut={signOut} />
           <main className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
         </div>
       </div>

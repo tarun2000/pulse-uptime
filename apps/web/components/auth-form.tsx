@@ -3,11 +3,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { loginSchema, signupSchema } from "@pulse/shared";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
+
+const DEMO = { email: "demo@pulse.dev", password: "demo1234" };
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -17,6 +19,17 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // /login?demo=1 (the landing page's "Open the live dashboard") signs straight into the demo.
+  const autoDemo = useRef(false);
+  useEffect(() => {
+    if (mode !== "login" || autoDemo.current || params.get("demo") !== "1") return;
+    autoDemo.current = true;
+    const demo = { name: "", email: DEMO.email, password: DEMO.password };
+    setValues(demo);
+    void submit(new Event("submit") as unknown as FormEvent, demo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, params]);
 
   const set = (k: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement>) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
@@ -104,7 +117,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             type="button"
             className="mt-2 block font-medium text-fg underline underline-offset-2"
             onClick={(e) => {
-              const demo = { name: "", email: "demo@pulse.dev", password: "demo1234" };
+              const demo = { name: "", email: DEMO.email, password: DEMO.password };
               setValues(demo);
               void submit(e as unknown as FormEvent, demo);
             }}

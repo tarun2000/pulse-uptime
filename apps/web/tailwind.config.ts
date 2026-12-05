@@ -36,6 +36,7 @@ export default {
         lg: ["20px", "28px"],
         xl: ["28px", "34px"],
         "2xl": ["44px", "48px"],
+        "3xl": ["64px", "64px"],
       },
       borderRadius: { DEFAULT: "6px", sm: "4px", md: "6px", lg: "8px" },
       keyframes: {

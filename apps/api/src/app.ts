@@ -6,11 +6,12 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import { ZodError } from "zod";
 import { Prisma } from "@pulse/db";
 import type { AppContext } from "./context";
-import { HttpError } from "./lib/errors";
+import { HttpError, forbidden } from "./lib/errors";
 import { makeAuthenticate } from "./plugins/auth";
 import { authRoutes } from "./routes/auth";
 import { channelRoutes } from "./routes/channels";
 import { incidentRoutes } from "./routes/incidents";
+import { liveDemoRoutes } from "./routes/live-demo";
 import { monitorRoutes } from "./routes/monitors";
 import { publicRoutes, statusPageRoutes } from "./routes/status-pages";
 
@@ -26,6 +27,7 @@ export async function buildApp(ctx: AppContext, opts: FastifyServerOptions = {})
             redact: ["req.headers.cookie", "req.headers.authorization"],
           },
     bodyLimit: 64 * 1024,
+    trustProxy: env.TRUST_PROXY,
     ...opts,
   });
 
@@ -78,12 +80,21 @@ export async function buildApp(ctx: AppContext, opts: FastifyServerOptions = {})
   await app.register(async (pub) => {
     await authRoutes(pub, ctx);
     await publicRoutes(pub, ctx);
+    await liveDemoRoutes(pub, ctx);
   });
 
   // Everything below requires a valid access token.
   await app.register(async (secure) => {
     secure.decorateRequest("userId", "");
     secure.addHook("onRequest", makeAuthenticate(env));
+    if (env.DEMO_READ_ONLY) {
+      // On the public demo, anyone can sign in as the demo user, so it must not be able to change anything.
+      secure.addHook("preHandler", async (req) => {
+        if (req.method === "GET" || req.method === "HEAD") return;
+        const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { email: true } });
+        if (user?.email === env.DEMO_EMAIL) throw forbidden("The demo account is read-only. Create a free account to add your own monitors.");
+      });
+    }
     await monitorRoutes(secure, ctx);
     await incidentRoutes(secure, ctx);
     await channelRoutes(secure, ctx);

@@ -10,6 +10,8 @@ export interface PublicUser {
   email: string;
   name: string;
   createdAt: string;
+  /** The shared demo account on a public deployment: it can browse but not change anything. */
+  readOnly: boolean;
 }
 
 export interface MonitorDTO {
@@ -164,4 +166,21 @@ export interface AlertDeliveryDTO {
   sentAt: string | null;
   createdAt: string;
   monitorName: string | null;
+}
+
+/** GET /public/live-demo: the landing page's "break the demo server" panel. */
+export interface LiveDemoDTO {
+  monitor: {
+    name: string;
+    status: MonitorStatus;
+    consecutiveFailures: number;
+    intervalSeconds: number;
+    lastCheckedAt: string | null;
+  };
+  /** Newest first. */
+  checks: Array<{ checkedAt: string; ok: boolean; responseTimeMs: number | null; statusCode: number | null; error: string | null }>;
+  openIncident: { startedAt: string; cause: string } | null;
+  lastResolved: { startedAt: string; resolvedAt: string; cause: string } | null;
+  /** Browser-reachable flaky-server control endpoint, or null if not exposed. */
+  controlUrl: string | null;
 }

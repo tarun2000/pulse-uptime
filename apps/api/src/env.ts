@@ -27,6 +27,21 @@ const schema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   LOG_LEVEL: z.string().default("info"),
+  /** Behind a reverse proxy (Vercel rewrites, Railway's edge): take the client IP from X-Forwarded-For. */
+  TRUST_PROXY: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+  /** Public demo deployments: the seeded demo account can look around but not change anything. */
+  DEMO_READ_ONLY: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+  DEMO_EMAIL: z.string().default("demo@pulse.dev"),
+  /** The demo account's flaky monitor URL; powers the live panel on the landing page. */
+  FLAKY_URL: z.string().optional().default(""),
+  /** Browser-reachable origin of the flaky server (its /_control endpoints). */
+  FLAKY_PUBLIC_URL: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof schema>;

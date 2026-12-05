@@ -3,7 +3,9 @@
  *  - Cookies carry the session (httpOnly; JS never sees tokens).
  *  - On a 401 it calls /auth/refresh once and retries. Concurrent 401s share one refresh.
  */
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+export const API_URL = "/api"; // proxied to the API by next.config rewrites (first-party cookies)
+/** Socket.IO can't go through the proxy, so it connects to the API's public URL directly. */
+export const REALTIME_URL = process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000";
 
 export class ApiError extends Error {
   constructor(

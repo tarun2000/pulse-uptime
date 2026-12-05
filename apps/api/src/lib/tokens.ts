@@ -13,10 +13,10 @@ export interface AccessClaims {
   sub: string;
 }
 
-export function signAccessToken(env: Env, userId: string): string {
+export function signAccessToken(env: Env, userId: string, ttl: string = env.ACCESS_TOKEN_TTL): string {
   return jwt.sign({}, env.JWT_SECRET, {
     subject: userId,
-    expiresIn: env.ACCESS_TOKEN_TTL as jwt.SignOptions["expiresIn"],
+    expiresIn: ttl as jwt.SignOptions["expiresIn"],
     algorithm: "HS256",
     issuer: "pulse",
   });

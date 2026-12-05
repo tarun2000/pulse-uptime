@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { io, type Socket } from "socket.io-client";
 import { toast } from "sonner";
 import { formatDuration, type MonitorDTO, type RealtimeEvent } from "@pulse/shared";
-import { API_URL, refreshSession } from "./api";
+import { REALTIME_URL, api, refreshSession } from "./api";
 import { qk } from "./queries";
 
 type ConnState = "connecting" | "live" | "offline";
@@ -50,7 +50,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ConnState>("connecting");
 
   useEffect(() => {
-    const socket: Socket = io(API_URL, { withCredentials: true, transports: ["websocket", "polling"] });
+    // The socket goes straight to the API (possibly another domain), so it authenticates with a
+    // 2-minute token fetched through the first-party proxy. Called again on every reconnect.
+    const socket: Socket = io(REALTIME_URL, {
+      transports: ["websocket", "polling"],
+      auth: (cb) => {
+        api<{ token: string }>("/auth/socket-token")
+          .then(({ token }) => cb({ token }))
+          .catch(() => cb({}));
+      },
+    });
 
     socket.on("connect", () => setState("live"));
     socket.on("disconnect", () => setState("offline"));

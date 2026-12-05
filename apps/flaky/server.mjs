@@ -8,7 +8,9 @@
 //   POST /_control/up   force UP until /_control/auto
 //   POST /_control/auto return to random cycling
 //
-// Env: PORT (8080), UP_MIN_S (90), UP_MAX_S (240), DOWN_MIN_S (60), DOWN_MAX_S (150)
+// Env: PORT (8080), UP_MIN_S (90), UP_MAX_S (240), DOWN_MIN_S (60), DOWN_MAX_S (150),
+//      FORCE_TTL_S (0 = forced modes last until /auto; on the public demo they expire so
+//      one visitor can't leave it broken).
 
 import http from "node:http";
 
@@ -18,12 +20,14 @@ const cfg = {
   upMax: Number(process.env.UP_MAX_S ?? 240),
   downMin: Number(process.env.DOWN_MIN_S ?? 60),
   downMax: Number(process.env.DOWN_MAX_S ?? 150),
+  forceTtl: Number(process.env.FORCE_TTL_S ?? 0),
 };
 
 let mode = "auto"; // auto | forced-up | forced-down
 let healthy = true;
 let phaseEndsAt = Date.now();
 let failureKind = "503";
+let forcedUntil = 0; // epoch ms; 0 = no expiry
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const log = (msg) => console.log(`[flaky] ${new Date().toISOString()} ${msg}`);
@@ -37,6 +41,11 @@ function nextPhase() {
 }
 
 setInterval(() => {
+  if (mode !== "auto" && forcedUntil && Date.now() >= forcedUntil) {
+    mode = "auto";
+    forcedUntil = 0;
+    log("control: forced mode expired, back to auto");
+  }
   if (mode === "auto" && Date.now() >= phaseEndsAt) nextPhase();
 }, 1000);
 healthy = false; // so the first nextPhase() starts healthy
@@ -48,15 +57,31 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
 
   if (url.pathname.startsWith("/_control")) {
+    // The Pulse landing page has a "break the demo server" button, so allow cross-origin calls.
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS" };
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
     if (req.method === "POST") {
       const action = url.pathname.split("/")[2];
       if (action === "down") mode = "forced-down";
       else if (action === "up") mode = "forced-up";
       else if (action === "auto") mode = "auto";
+      forcedUntil = mode !== "auto" && cfg.forceTtl > 0 ? Date.now() + cfg.forceTtl * 1000 : 0;
       log(`control: mode=${mode}`);
     }
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ mode, up: isUp(), failureKind, phaseEndsAt: new Date(phaseEndsAt).toISOString() }));
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", ...cors });
+    res.end(
+      JSON.stringify({
+        mode,
+        up: isUp(),
+        failureKind,
+        phaseEndsAt: new Date(phaseEndsAt).toISOString(),
+        forcedUntil: forcedUntil ? new Date(forcedUntil).toISOString() : null,
+      }),
+    );
     return;
   }
 

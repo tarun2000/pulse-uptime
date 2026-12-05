@@ -17,15 +17,16 @@ import { makeAuthenticate } from "../plugins/auth";
 // Used to keep login timing identical whether or not the email exists (no user enumeration).
 const DUMMY_HASH = bcrypt.hashSync("pulse-timing-equaliser", 12);
 
-const toPublicUser = (u: { id: string; email: string; name: string; createdAt: Date }): PublicUser => ({
-  id: u.id,
-  email: u.email,
-  name: u.name,
-  createdAt: u.createdAt.toISOString(),
-});
 
 export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   const { env, prisma } = ctx;
+  const toPublicUser = (u: { id: string; email: string; name: string; createdAt: Date }): PublicUser => ({
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    createdAt: u.createdAt.toISOString(),
+    readOnly: env.DEMO_READ_ONLY && u.email === env.DEMO_EMAIL,
+  });
   const accessMaxAge = accessTokenMaxAge(env);
   const cookieBase = { httpOnly: true, sameSite: "lax" as const, secure: env.COOKIE_SECURE, path: "/" };
   const authRateLimit = { rateLimit: { max: env.AUTH_RATE_LIMIT_MAX, timeWindow: "1 minute" } };
@@ -86,6 +87,15 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     if (presented) await revokeRefreshFamily(prisma, presented);
     clearSession(reply);
     return { ok: true };
+  });
+
+  /**
+   * The web app talks to the API through its own origin (a same-site proxy), so session cookies
+   * are first-party. WebSockets can't go through that proxy, so the socket connects to the API
+   * directly and authenticates with this short-lived token, fetched through the proxy.
+   */
+  app.get("/auth/socket-token", { onRequest: makeAuthenticate(env) }, async (req) => {
+    return { token: signAccessToken(env, req.userId, "2m") };
   });
 
   app.get("/auth/me", { onRequest: makeAuthenticate(env) }, async (req) => {

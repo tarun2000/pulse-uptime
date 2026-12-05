@@ -109,4 +109,45 @@ describe("auth", () => {
       await limited.close();
     }
   });
+  it("issues a short-lived socket token only to signed-in users", async () => {
+    const { cookies, user } = await signup(t);
+    const anon = await t.app.inject({ method: "GET", url: "/auth/socket-token" });
+    expect(anon.statusCode).toBe(401);
+    const res = await t.app.inject({ method: "GET", url: "/auth/socket-token", cookies: { pulse_at: cookies.pulse_at! } });
+    expect(res.statusCode).toBe(200);
+    const [, payload] = (res.json().token as string).split(".");
+    const claims = JSON.parse(Buffer.from(payload!, "base64url").toString()) as { sub: string; exp: number; iat: number };
+    expect(claims.sub).toBe(user.id);
+    expect(claims.exp - claims.iat).toBe(120);
+  });
+
+  it("keeps the demo account read-only when DEMO_READ_ONLY is on", async () => {
+    const demo = await (await import("./helpers")).createTestApp({ DEMO_READ_ONLY: "true", DEMO_EMAIL: "demo-ro@test.pulse.dev" });
+    try {
+      const { cookies } = await signup(demo, "demo-ro@test.pulse.dev");
+      const me = await demo.app.inject({ method: "GET", url: "/auth/me", cookies: { pulse_at: cookies.pulse_at! } });
+      expect(me.json().user.readOnly).toBe(true);
+      const list = await demo.app.inject({ method: "GET", url: "/monitors", cookies: { pulse_at: cookies.pulse_at! } });
+      expect(list.statusCode).toBe(200);
+      const create = await demo.app.inject({
+        method: "POST",
+        url: "/monitors",
+        cookies: { pulse_at: cookies.pulse_at! },
+        payload: { name: "x", url: "https://example.com" },
+      });
+      expect(create.statusCode).toBe(403);
+      expect(create.json().message).toMatch(/read-only/);
+
+      const other = await signup(demo);
+      const ok = await demo.app.inject({
+        method: "POST",
+        url: "/monitors",
+        cookies: { pulse_at: other.cookies.pulse_at! },
+        payload: { name: "x", url: "https://example.com" },
+      });
+      expect(ok.statusCode).toBe(201);
+    } finally {
+      await demo.close();
+    }
+  });
 });
