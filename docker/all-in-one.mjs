@@ -59,8 +59,26 @@ function start(name, attempt = 0) {
   });
 }
 
-for (const name of Object.keys(children)) start(name);
-log(`started api, worker and flaky${publicUrl ? `; public URL ${publicUrl}` : ""}`);
+// Start the worker only once the API answers: the demo monitor is checked through the API's
+// public URL, so checking earlier would record a spurious "connection refused" on every deploy.
+async function waitForApi(timeoutMs = 90_000) {
+  const url = `http://127.0.0.1:${process.env.PORT || 4000}/health`;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && !stopping) {
+    if (await fetch(url).then((r) => r.ok).catch(() => false)) return true;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false;
+}
+
+start("flaky");
+start("api");
+waitForApi().then((ready) => {
+  if (stopping) return;
+  if (!ready) log("api not healthy after 90s; starting the worker anyway");
+  start("worker");
+  log(`api, worker and flaky running${publicUrl ? `; public URL ${publicUrl}` : ""}`);
+});
 
 // Free hosts put services to sleep without inbound traffic. The demo monitor's checks already
 // arrive through the public URL every 30s; this is a backstop in case that monitor is paused.
