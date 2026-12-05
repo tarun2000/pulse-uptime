@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "api", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@pulse/api", "dev"], "port": 4000 },
+    { "name": "worker", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@pulse/worker", "dev"], "port": 4999 },
+    { "name": "web", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@pulse/web", "dev"], "port": 3000 }
+  ]
+}
