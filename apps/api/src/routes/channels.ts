@@ -85,7 +85,7 @@ export async function channelRoutes(app: FastifyInstance, ctx: AppContext) {
     const delivery = await prisma.alertDelivery.create({
       data: { dedupeKey, channelId: channel.id, eventType: "TEST", payload: payload as object },
     });
-    await alertQueue.add("deliver", { deliveryId: delivery.id }, { jobId: dedupeKey });
+    await alertQueue.add("deliver", { deliveryId: delivery.id }, { jobId: `delivery_${delivery.id}`, attempts: 5, backoff: { type: "exponential", delay: 5_000 } });
     return { ok: true, deliveryId: delivery.id };
   });
 
