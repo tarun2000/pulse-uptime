@@ -1,10 +1,19 @@
+# Pulse: the whole stack.   cp .env.example .env && docker compose up
+#
+#   web      http://localhost:3000   Next.js dashboard + public status pages
+#   api      http://localhost:4000   Fastify REST API + Socket.IO
+#   worker   (x2)                    scheduler + checks + alerts + maintenance
+#   mailpit  http://localhost:8025   catches every alert email in development
+#   flaky    http://localhost:8081   demo server that randomly goes down
 name: pulse
 
-x-app-env: &app-env
+x-app: &app
   env_file: .env
-  environment:
-    NODE_ENV: production
   restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
 
 services:
   postgres:
@@ -23,7 +32,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    # AOF persistence so queued jobs survive a Redis restart.
+    # AOF so queued jobs survive a restart; noeviction because BullMQ must never lose keys.
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports: ["6379:6379"]
     volumes: [redisdata:/data]
@@ -36,15 +45,50 @@ services:
   mailpit:
     image: axllent/mailpit:v1.21
     ports:
-      - "8025:8025" # web UI
-      - "1025:1025" # SMTP
+      - "8025:8025"
+      - "1025:1025"
 
   flaky:
-    build:
-      context: .
-      dockerfile: docker/flaky.Dockerfile
+    build: { context: ., dockerfile: docker/flaky.Dockerfile }
     ports: ["8081:8080"]
     restart: unless-stopped
+
+  # One-shot: apply migrations, then seed the demo account if it doesn't exist yet.
+  migrate:
+    build: { context: ., dockerfile: docker/app.Dockerfile, target: migrate }
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *app
+    build: { context: ., dockerfile: docker/app.Dockerfile, target: api }
+    environment: { NODE_ENV: production }
+    ports: ["4000:4000"]
+
+  worker:
+    <<: *app
+    build: { context: ., dockerfile: docker/app.Dockerfile, target: worker }
+    environment: { NODE_ENV: production }
+    # Two replicas on purpose: proves checks are never duplicated across workers.
+    deploy:
+      replicas: 2
+    stop_grace_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      target: web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    env_file: .env
+    environment: { NODE_ENV: production }
+    ports: ["3000:3000"]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
 
 volumes:
   pgdata:

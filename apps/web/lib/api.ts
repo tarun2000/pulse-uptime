@@ -38,7 +38,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     signal: opts.signal,
   });
 
-  if (res.status === 401 && opts.retry !== false && !path.startsWith("/auth/")) {
+  if (res.status === 401 && opts.retry !== false && !/^\/auth\/(login|signup|refresh|logout)/.test(path)) {
     if (await refreshSession()) return api<T>(path, { ...opts, retry: false });
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;

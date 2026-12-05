@@ -76,6 +76,15 @@ describe("auth", () => {
     expect(afterTheft.statusCode).toBe(401);
   });
 
+  it("treats a valid token for a deleted account as signed out", async () => {
+    const { cookies, user } = await signup(t);
+    await t.prisma.user.delete({ where: { id: user.id } });
+    const me = await t.app.inject({ method: "GET", url: "/auth/me", cookies: { pulse_at: cookies.pulse_at! } });
+    expect(me.statusCode).toBe(401);
+    const refresh = await t.app.inject({ method: "POST", url: "/auth/refresh", cookies: { pulse_rt: cookies.pulse_rt! } });
+    expect(refresh.statusCode).toBe(401);
+  });
+
   it("logout revokes the refresh token", async () => {
     const { cookies } = await signup(t);
     const out = await t.app.inject({ method: "POST", url: "/auth/logout", cookies: { pulse_rt: cookies.pulse_rt! } });

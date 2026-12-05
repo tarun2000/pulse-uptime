@@ -44,6 +44,9 @@ importers:
       '@fastify/rate-limit':
         specifier: 10.2.1
         version: 10.2.1
+      '@prisma/client':
+        specifier: 6.1.0
+        version: 6.1.0(prisma@6.1.0)
       '@pulse/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -177,6 +180,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@prisma/client':
+        specifier: 6.1.0
+        version: 6.1.0(prisma@6.1.0)
       '@pulse/db':
         specifier: workspace:*
         version: link:../../packages/db

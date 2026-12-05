@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { loginSchema, signupSchema, type PublicUser } from "@pulse/shared";
 import type { AppContext } from "../context";
-import { conflict, notFound, unauthorized } from "../lib/errors";
+import { conflict, unauthorized } from "../lib/errors";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -90,7 +90,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/auth/me", { onRequest: makeAuthenticate(env) }, async (req) => {
     const user = await prisma.user.findUnique({ where: { id: req.userId } });
-    if (!user) throw notFound("User");
+    if (!user) throw unauthorized("Account no longer exists"); // valid JWT, deleted user
     return { user: toPublicUser(user) };
   });
 }
