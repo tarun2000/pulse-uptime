@@ -44,6 +44,8 @@ setInterval(() => {
   if (mode !== "auto" && forcedUntil && Date.now() >= forcedUntil) {
     mode = "auto";
     forcedUntil = 0;
+    healthy = false; // so nextPhase() starts a fresh healthy phase, as the landing page promises
+    nextPhase();
     log("control: forced mode expired, back to auto");
   }
   if (mode === "auto" && Date.now() >= phaseEndsAt) nextPhase();

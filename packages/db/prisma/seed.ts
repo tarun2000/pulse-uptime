@@ -102,10 +102,12 @@ const MONITORS: MonitorSpec[] = [
     publicPage: true,
   },
   {
-    name: "GitHub REST API",
-    url: "https://api.github.com",
+    // A keyword check against a JSON API. (api.github.com itself rate-limits unauthenticated
+    // callers to 60 requests/hour per IP, which a shared cloud IP exceeds: a false outage.)
+    name: "GitHub Status API",
+    url: "https://www.githubstatus.com/api/v2/status.json",
     intervalSeconds: 60,
-    keyword: "current_user_url",
+    keyword: "indicator",
     baseMs: 140,
     jitter: 0.3,
     createdDaysAgo: 90,
@@ -195,11 +197,37 @@ const statusCodeFor = (cause: string): number | null => {
   return null;
 };
 
+/** Earlier names of demo monitors, so a config change in MONITORS reaches existing deployments. */
+const RENAMED: Record<string, string> = { "GitHub REST API": "GitHub Status API" };
+
+/**
+ * On an existing deployment, bring the demo monitors' configuration in line with MONITORS
+ * (URL, method, interval, keyword, expected status) without touching their history.
+ */
+async function syncDemoMonitors(userId: string) {
+  const current = await prisma.monitor.findMany({ where: { userId }, select: { id: true, name: true, url: true } });
+  for (const m of current) {
+    const spec = MONITORS.find((s) => s.name === (RENAMED[m.name] ?? m.name));
+    if (!spec) continue;
+    const data = {
+      name: spec.name,
+      url: spec.url,
+      method: spec.method ?? "GET",
+      intervalSeconds: spec.intervalSeconds,
+      expectedStatus: spec.expectedStatus ?? "200-299",
+      keyword: spec.keyword ?? null,
+    };
+    await prisma.monitor.update({ where: { id: m.id }, data });
+    if (m.url !== spec.url || m.name !== spec.name) console.log(`[seed] updated demo monitor "${m.name}" -> "${spec.name}" (${spec.url})`);
+  }
+}
+
 async function main() {
   const force = process.argv.includes("--force");
   const existing = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
   if (existing && !force) {
-    console.log(`[seed] demo user already exists, skipping (use --force to re-seed)`);
+    await syncDemoMonitors(existing.id);
+    console.log(`[seed] demo user already exists, history kept (use --force to re-seed)`);
     return;
   }
   if (existing) {
