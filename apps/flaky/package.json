@@ -1,0 +1,10 @@
+{
+  "name": "@pulse/flaky",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "typecheck": "node --check server.mjs"
+  }
+}

@@ -1,0 +1,242 @@
+// Pulse database schema.
+// Naming: models are PascalCase in TS, tables/columns are snake_case in Postgres (@@map / @map).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x", "linux-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MonitorStatus {
+  PENDING
+  UP
+  DOWN
+  PAUSED
+}
+
+enum HttpMethod {
+  GET
+  HEAD
+}
+
+enum AlertChannelType {
+  EMAIL
+  TELEGRAM
+  WEBHOOK
+}
+
+enum AlertEventType {
+  MONITOR_DOWN
+  MONITOR_UP
+  SSL_EXPIRING
+  TEST
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  monitors      Monitor[]
+  refreshTokens RefreshToken[]
+  alertChannels AlertChannel[]
+  statusPages   StatusPage[]
+
+  @@map("users")
+}
+
+/// Opaque refresh tokens, stored hashed. Rotated on every use; reusing a rotated token
+/// revokes the whole family (a stolen-token signal).
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  familyId   String    @map("family_id")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  replacedBy String?   @map("replaced_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  userAgent  String?   @map("user_agent")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Monitor {
+  id                  String        @id @default(cuid())
+  userId              String        @map("user_id")
+  name                String
+  url                 String
+  method              HttpMethod    @default(GET)
+  intervalSeconds     Int           @default(60) @map("interval_seconds")
+  timeoutMs           Int           @default(10000) @map("timeout_ms")
+  expectedStatus      String        @default("200-299") @map("expected_status")
+  keyword             String?
+  status              MonitorStatus @default(PENDING)
+  isPaused            Boolean       @default(false) @map("is_paused")
+  consecutiveFailures Int           @default(0) @map("consecutive_failures")
+  /// When the scheduler should next enqueue a check. The scheduler claims due rows with
+  /// FOR UPDATE SKIP LOCKED and pushes this forward in the same statement.
+  nextCheckAt         DateTime      @default(now()) @map("next_check_at")
+  lastCheckedAt       DateTime?     @map("last_checked_at")
+  lastResponseTimeMs  Int?          @map("last_response_time_ms")
+  lastStatusCode      Int?          @map("last_status_code")
+  lastError           String?       @map("last_error")
+  sslExpiresAt        DateTime?     @map("ssl_expires_at")
+  sslIssuer           String?       @map("ssl_issuer")
+  sslCheckedAt        DateTime?     @map("ssl_checked_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkResults  CheckResult[]
+  hourlyStats   HourlyStat[]
+  incidents     Incident[]
+  statusPages   StatusPageMonitor[]
+
+  @@index([userId, createdAt])
+  // The scheduler's hot query: "unpaused monitors whose next_check_at <= now()".
+  // A partial index (WHERE is_paused = false) is added in the migration SQL.
+  @@index([nextCheckAt])
+  @@map("monitors")
+}
+
+/// One row per HTTP check. High volume, short retention (7 days), rolled up hourly.
+model CheckResult {
+  id             BigInt   @id @default(autoincrement())
+  monitorId      String   @map("monitor_id")
+  checkedAt      DateTime @default(now()) @map("checked_at")
+  ok             Boolean
+  statusCode     Int?     @map("status_code")
+  responseTimeMs Int?     @map("response_time_ms")
+  error          String?
+
+  monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  // "Latest checks for monitor X" and "checks for monitor X in a time range" (charts, rollups).
+  @@index([monitorId, checkedAt(sort: Desc)])
+  // Retention job: DELETE ... WHERE checked_at < now() - 7 days.
+  @@index([checkedAt])
+  @@map("check_results")
+}
+
+/// Hourly rollups of check_results. Kept long-term; 7d/30d/90d charts read from here.
+model HourlyStat {
+  monitorId     String   @map("monitor_id")
+  hour          DateTime
+  totalChecks   Int      @map("total_checks")
+  upChecks      Int      @map("up_checks")
+  avgResponseMs Float?   @map("avg_response_ms")
+  p95ResponseMs Float?   @map("p95_response_ms")
+  minResponseMs Int?     @map("min_response_ms")
+  maxResponseMs Int?     @map("max_response_ms")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  // Composite PK doubles as the index for range scans: WHERE monitor_id = ? AND hour >= ?
+  @@id([monitorId, hour])
+  @@map("hourly_stats")
+}
+
+model Incident {
+  id         String    @id @default(cuid())
+  monitorId  String    @map("monitor_id")
+  cause      String
+  startedAt  DateTime  @default(now()) @map("started_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  monitor    Monitor         @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  deliveries AlertDelivery[]
+
+  @@index([monitorId, startedAt(sort: Desc)])
+  // Also: a partial UNIQUE index (monitor_id) WHERE resolved_at IS NULL, in migration SQL,
+  // guarantees at most one open incident per monitor even under races.
+  @@map("incidents")
+}
+
+model AlertChannel {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      AlertChannelType
+  name      String
+  config    Json
+  enabled   Boolean          @default(true)
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries AlertDelivery[]
+
+  @@index([userId])
+  @@map("alert_channels")
+}
+
+/// One row per (event, channel). dedupe_key is UNIQUE: it is the idempotency key that makes
+/// "never send the same alert twice" a database guarantee instead of a hope.
+model AlertDelivery {
+  id          String         @id @default(cuid())
+  dedupeKey   String         @unique @map("dedupe_key")
+  channelId   String         @map("channel_id")
+  incidentId  String?        @map("incident_id")
+  eventType   AlertEventType @map("event_type")
+  payload     Json
+  status      DeliveryStatus @default(PENDING)
+  attempts    Int            @default(0)
+  lockedUntil DateTime?      @map("locked_until")
+  lastError   String?        @map("last_error")
+  sentAt      DateTime?      @map("sent_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  channel  AlertChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  incident Incident?    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt(sort: Desc)])
+  @@index([incidentId])
+  @@map("alert_deliveries")
+}
+
+model StatusPage {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  slug        String   @unique
+  title       String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monitors StatusPageMonitor[]
+
+  @@index([userId])
+  @@map("status_pages")
+}
+
+model StatusPageMonitor {
+  statusPageId String @map("status_page_id")
+  monitorId    String @map("monitor_id")
+  position     Int    @default(0)
+
+  statusPage StatusPage @relation(fields: [statusPageId], references: [id], onDelete: Cascade)
+  monitor    Monitor    @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@id([statusPageId, monitorId])
+  @@index([monitorId])
+  @@map("status_page_monitors")
+}
