@@ -19,8 +19,8 @@ CREATE TABLE "users" (
     "email" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
@@ -31,10 +31,10 @@ CREATE TABLE "refresh_tokens" (
     "user_id" TEXT NOT NULL,
     "token_hash" TEXT NOT NULL,
     "family_id" TEXT NOT NULL,
-    "expires_at" TIMESTAMP(3) NOT NULL,
-    "revoked_at" TIMESTAMP(3),
+    "expires_at" TIMESTAMPTZ(3) NOT NULL,
+    "revoked_at" TIMESTAMPTZ(3),
     "replaced_by" TEXT,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "user_agent" TEXT,
 
     CONSTRAINT "refresh_tokens_pkey" PRIMARY KEY ("id")
@@ -54,16 +54,16 @@ CREATE TABLE "monitors" (
     "status" "MonitorStatus" NOT NULL DEFAULT 'PENDING',
     "is_paused" BOOLEAN NOT NULL DEFAULT false,
     "consecutive_failures" INTEGER NOT NULL DEFAULT 0,
-    "next_check_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "last_checked_at" TIMESTAMP(3),
+    "next_check_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "last_checked_at" TIMESTAMPTZ(3),
     "last_response_time_ms" INTEGER,
     "last_status_code" INTEGER,
     "last_error" TEXT,
-    "ssl_expires_at" TIMESTAMP(3),
+    "ssl_expires_at" TIMESTAMPTZ(3),
     "ssl_issuer" TEXT,
-    "ssl_checked_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "ssl_checked_at" TIMESTAMPTZ(3),
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "monitors_pkey" PRIMARY KEY ("id")
 );
@@ -72,7 +72,7 @@ CREATE TABLE "monitors" (
 CREATE TABLE "check_results" (
     "id" BIGSERIAL NOT NULL,
     "monitor_id" TEXT NOT NULL,
-    "checked_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "checked_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "ok" BOOLEAN NOT NULL,
     "status_code" INTEGER,
     "response_time_ms" INTEGER,
@@ -84,14 +84,14 @@ CREATE TABLE "check_results" (
 -- CreateTable
 CREATE TABLE "hourly_stats" (
     "monitor_id" TEXT NOT NULL,
-    "hour" TIMESTAMP(3) NOT NULL,
+    "hour" TIMESTAMPTZ(3) NOT NULL,
     "total_checks" INTEGER NOT NULL,
     "up_checks" INTEGER NOT NULL,
     "avg_response_ms" DOUBLE PRECISION,
     "p95_response_ms" DOUBLE PRECISION,
     "min_response_ms" INTEGER,
     "max_response_ms" INTEGER,
-    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "hourly_stats_pkey" PRIMARY KEY ("monitor_id","hour")
 );
@@ -101,8 +101,8 @@ CREATE TABLE "incidents" (
     "id" TEXT NOT NULL,
     "monitor_id" TEXT NOT NULL,
     "cause" TEXT NOT NULL,
-    "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "resolved_at" TIMESTAMP(3),
+    "started_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "resolved_at" TIMESTAMPTZ(3),
 
     CONSTRAINT "incidents_pkey" PRIMARY KEY ("id")
 );
@@ -115,7 +115,7 @@ CREATE TABLE "alert_channels" (
     "name" TEXT NOT NULL,
     "config" JSONB NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT true,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "alert_channels_pkey" PRIMARY KEY ("id")
 );
@@ -130,10 +130,10 @@ CREATE TABLE "alert_deliveries" (
     "payload" JSONB NOT NULL,
     "status" "DeliveryStatus" NOT NULL DEFAULT 'PENDING',
     "attempts" INTEGER NOT NULL DEFAULT 0,
-    "locked_until" TIMESTAMP(3),
+    "locked_until" TIMESTAMPTZ(3),
     "last_error" TEXT,
-    "sent_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sent_at" TIMESTAMPTZ(3),
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "alert_deliveries_pkey" PRIMARY KEY ("id")
 );
@@ -145,8 +145,8 @@ CREATE TABLE "status_pages" (
     "slug" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "description" TEXT,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "status_pages_pkey" PRIMARY KEY ("id")
 );

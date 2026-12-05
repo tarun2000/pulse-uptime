@@ -48,8 +48,8 @@ model User {
   email        String   @unique
   name         String
   passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   monitors      Monitor[]
   refreshTokens RefreshToken[]
@@ -66,10 +66,10 @@ model RefreshToken {
   userId     String    @map("user_id")
   tokenHash  String    @unique @map("token_hash")
   familyId   String    @map("family_id")
-  expiresAt  DateTime  @map("expires_at")
-  revokedAt  DateTime? @map("revoked_at")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
   replacedBy String?   @map("replaced_by")
-  createdAt  DateTime  @default(now()) @map("created_at")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   userAgent  String?   @map("user_agent")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -94,16 +94,16 @@ model Monitor {
   consecutiveFailures Int           @default(0) @map("consecutive_failures")
   /// When the scheduler should next enqueue a check. The scheduler claims due rows with
   /// FOR UPDATE SKIP LOCKED and pushes this forward in the same statement.
-  nextCheckAt         DateTime      @default(now()) @map("next_check_at")
-  lastCheckedAt       DateTime?     @map("last_checked_at")
+  nextCheckAt         DateTime      @default(now()) @map("next_check_at") @db.Timestamptz(3)
+  lastCheckedAt       DateTime?     @map("last_checked_at") @db.Timestamptz(3)
   lastResponseTimeMs  Int?          @map("last_response_time_ms")
   lastStatusCode      Int?          @map("last_status_code")
   lastError           String?       @map("last_error")
-  sslExpiresAt        DateTime?     @map("ssl_expires_at")
+  sslExpiresAt        DateTime?     @map("ssl_expires_at") @db.Timestamptz(3)
   sslIssuer           String?       @map("ssl_issuer")
-  sslCheckedAt        DateTime?     @map("ssl_checked_at")
-  createdAt           DateTime      @default(now()) @map("created_at")
-  updatedAt           DateTime      @updatedAt @map("updated_at")
+  sslCheckedAt        DateTime?     @map("ssl_checked_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   checkResults  CheckResult[]
@@ -122,7 +122,7 @@ model Monitor {
 model CheckResult {
   id             BigInt   @id @default(autoincrement())
   monitorId      String   @map("monitor_id")
-  checkedAt      DateTime @default(now()) @map("checked_at")
+  checkedAt      DateTime @default(now()) @map("checked_at") @db.Timestamptz(3)
   ok             Boolean
   statusCode     Int?     @map("status_code")
   responseTimeMs Int?     @map("response_time_ms")
@@ -140,14 +140,14 @@ model CheckResult {
 /// Hourly rollups of check_results. Kept long-term; 7d/30d/90d charts read from here.
 model HourlyStat {
   monitorId     String   @map("monitor_id")
-  hour          DateTime
+  hour          DateTime @db.Timestamptz(3)
   totalChecks   Int      @map("total_checks")
   upChecks      Int      @map("up_checks")
   avgResponseMs Float?   @map("avg_response_ms")
   p95ResponseMs Float?   @map("p95_response_ms")
   minResponseMs Int?     @map("min_response_ms")
   maxResponseMs Int?     @map("max_response_ms")
-  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
 
@@ -160,8 +160,8 @@ model Incident {
   id         String    @id @default(cuid())
   monitorId  String    @map("monitor_id")
   cause      String
-  startedAt  DateTime  @default(now()) @map("started_at")
-  resolvedAt DateTime? @map("resolved_at")
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
 
   monitor    Monitor         @relation(fields: [monitorId], references: [id], onDelete: Cascade)
   deliveries AlertDelivery[]
@@ -179,7 +179,7 @@ model AlertChannel {
   name      String
   config    Json
   enabled   Boolean          @default(true)
-  createdAt DateTime         @default(now()) @map("created_at")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   deliveries AlertDelivery[]
@@ -199,10 +199,10 @@ model AlertDelivery {
   payload     Json
   status      DeliveryStatus @default(PENDING)
   attempts    Int            @default(0)
-  lockedUntil DateTime?      @map("locked_until")
+  lockedUntil DateTime?      @map("locked_until") @db.Timestamptz(3)
   lastError   String?        @map("last_error")
-  sentAt      DateTime?      @map("sent_at")
-  createdAt   DateTime       @default(now()) @map("created_at")
+  sentAt      DateTime?      @map("sent_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   channel  AlertChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
   incident Incident?    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
@@ -218,8 +218,8 @@ model StatusPage {
   slug        String   @unique
   title       String
   description String?
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   monitors StatusPageMonitor[]

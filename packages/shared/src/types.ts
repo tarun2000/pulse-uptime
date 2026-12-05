@@ -135,3 +135,33 @@ export interface Paginated<T> {
   items: T[];
   nextCursor: string | null;
 }
+
+/** What the alert worker needs to render a notification. Stored on AlertDelivery.payload. */
+export interface AlertPayload {
+  event: AlertEventType;
+  monitor: { id: string; name: string; url: string };
+  incident?: {
+    id: string;
+    cause: string;
+    startedAt: string;
+    resolvedAt?: string | null;
+    durationSeconds?: number | null;
+  };
+  ssl?: { expiresAt: string; daysLeft: number; issuer: string | null };
+  appUrl: string;
+  occurredAt: string;
+}
+
+export interface AlertDeliveryDTO {
+  id: string;
+  channelId: string;
+  channelName: string;
+  channelType: AlertChannelType;
+  eventType: AlertEventType;
+  status: "PENDING" | "SENDING" | "SENT" | "FAILED";
+  attempts: number;
+  lastError: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  monitorName: string | null;
+}
