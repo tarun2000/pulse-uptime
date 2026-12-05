@@ -9,3 +9,6 @@ coverage
 .DS_Store
 *.tsbuildinfo
 .claude/
+.vercel
+.env*
+!.env.example

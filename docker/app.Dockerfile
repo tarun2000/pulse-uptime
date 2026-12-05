@@ -20,7 +20,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/db/package.json packages/db/
 # @pulse/db runs `prisma generate` on install, which needs the schema.
 COPY packages/db/prisma packages/db/prisma
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile
 
 # ── Server build: api + worker bundled with tsup ──────────────────────────────
 FROM deps AS build-server

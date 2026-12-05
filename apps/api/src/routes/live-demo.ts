@@ -11,6 +11,8 @@ import { notFound } from "../lib/errors";
 export async function liveDemoRoutes(app: FastifyInstance, ctx: AppContext) {
   const { env, prisma } = ctx;
 
+  if (env.FLAKY_PROXY_TARGET) registerDemoTargetProxy(app, env.FLAKY_PROXY_TARGET);
+
   app.get("/public/live-demo", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (_req, reply) => {
     if (!env.FLAKY_URL) throw notFound("Live demo");
     const monitor = await prisma.monitor.findFirst({
@@ -52,5 +54,47 @@ export async function liveDemoRoutes(app: FastifyInstance, ctx: AppContext) {
     };
     reply.header("cache-control", "no-store");
     return body;
+  });
+}
+
+/**
+ * All-in-one deployments (one container, one public port) run the flaky demo server on a
+ * private port. This exposes it at /demo-target/* so the demo monitor can check it over the
+ * public internet like any other site, and the landing page can reach its /_control endpoints.
+ *
+ * It passes failures through faithfully: a hang stays a hang (until the caller gives up) and a
+ * dropped connection is dropped, so the checker sees exactly what a broken real server produces.
+ */
+function registerDemoTargetProxy(app: FastifyInstance, target: string) {
+  const base = target.replace(/\/$/, "");
+  const HOP_BY_HOP = new Set(["connection", "keep-alive", "transfer-encoding", "content-length", "content-encoding"]);
+
+  app.route({
+    method: ["GET", "HEAD", "POST"],
+    url: "/demo-target/*",
+    config: { rateLimit: { max: 120, timeWindow: "1 minute" } },
+    handler: async (req, reply) => {
+      const path = (req.params as { "*": string })["*"] ?? "";
+      const controller = new AbortController();
+      const onClose = () => controller.abort();
+      req.raw.on("close", onClose);
+      const timer = setTimeout(() => controller.abort(), 30_000);
+      try {
+        const upstream = await fetch(`${base}/${path}`, { method: req.method, signal: controller.signal });
+        reply.code(upstream.status);
+        upstream.headers.forEach((value, key) => {
+          // CORS is decided by this API's own policy, not the demo server's wildcard.
+          if (!HOP_BY_HOP.has(key) && !key.startsWith("access-control-")) reply.header(key, value);
+        });
+        return reply.send(Buffer.from(await upstream.arrayBuffer()));
+      } catch {
+        // Upstream reset the connection or hung past our cap: mirror it by dropping ours.
+        reply.raw.destroy();
+        return reply;
+      } finally {
+        clearTimeout(timer);
+        req.raw.off("close", onClose);
+      }
+    },
   });
 }

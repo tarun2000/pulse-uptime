@@ -47,3 +47,36 @@ describe("public live demo", () => {
     expect(JSON.stringify(body)).not.toContain("demo-live@");
   });
 });
+
+describe("demo-target proxy (all-in-one mode)", () => {
+  it("passes responses through and drops the connection when the upstream drops it", async () => {
+    const http = await import("node:http");
+    const upstream = http.createServer((req, res) => {
+      if (req.url === "/health") {
+        res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+        res.end("ok");
+      } else if (req.url === "/broken") {
+        res.writeHead(503);
+        res.end("bad");
+      } else req.socket.destroy();
+    });
+    await new Promise<void>((r) => upstream.listen(0, "127.0.0.1", r));
+    const port = (upstream.address() as { port: number }).port;
+    const p = await createTestApp({ FLAKY_PROXY_TARGET: `http://127.0.0.1:${port}` });
+    try {
+      const ok = await p.app.inject({ method: "GET", url: "/demo-target/health" });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.body).toBe("ok");
+      expect(ok.headers["access-control-allow-origin"]).toBeUndefined();
+      expect((await p.app.inject({ method: "GET", url: "/demo-target/broken" })).statusCode).toBe(503);
+      await expect(p.app.inject({ method: "GET", url: "/demo-target/reset" })).rejects.toThrow();
+    } finally {
+      await p.close();
+      upstream.close();
+    }
+  });
+
+  it("is not mounted unless configured", async () => {
+    expect((await t.app.inject({ method: "GET", url: "/demo-target/health" })).statusCode).toBe(404);
+  });
+});

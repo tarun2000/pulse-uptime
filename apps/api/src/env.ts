@@ -42,6 +42,8 @@ const schema = z.object({
   FLAKY_URL: z.string().optional().default(""),
   /** Browser-reachable origin of the flaky server (its /_control endpoints). */
   FLAKY_PUBLIC_URL: z.string().optional().default(""),
+  /** All-in-one mode: the API proxies /demo-target/* to the demo server running beside it. */
+  FLAKY_PROXY_TARGET: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof schema>;

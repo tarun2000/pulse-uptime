@@ -4,6 +4,8 @@ Website uptime monitoring: HTTP checks every 30 seconds to 5 minutes, incidents 
 
 It's built like a production system rather than a demo: a horizontally scalable checking engine on BullMQ, a transactional outbox for alerts, SSRF protection at DNS-resolution time, hourly rollups with retention, and 105 tests.
 
+**Live demo: [pulseuptime.vercel.app](https://pulseuptime.vercel.app)**. Open the dashboard as the read-only demo user, or break the demo server from the landing page and watch Pulse catch it.
+
 ![Dashboard](docs/screenshots/dashboard.jpg)
 
 ## Screenshots
@@ -113,13 +115,14 @@ pnpm install
 pnpm infra:up                      # postgres, redis, mailpit, flaky in Docker
 sed -e 's#@postgres:#@localhost:#' -e 's#redis://redis#redis://localhost#' \
     -e 's#http://api:4000#http://localhost:4000#' -e 's#SMTP_HOST=mailpit#SMTP_HOST=localhost#' \
+    -e 's#http://flaky:8080#http://localhost:8081#' -e 's#SSRF_ALLOWED_HOSTS=flaky#SSRF_ALLOWED_HOSTS=localhost#' \
     .env.example > .env.local && echo "NODE_ENV=development" >> .env.local
 set -a; source .env.local; set +a  # so Prisma CLI sees DATABASE_URL
 pnpm db:deploy && pnpm db:seed
 pnpm dev                           # api :4000, worker, web :3000 with hot reload
 ```
 
-The `flaky` hostname only resolves inside Docker, so on the host the seeded flaky monitor shows as down with a DNS error. That's expected.
+On the host, the seeded flaky monitor points at `localhost:8081`, which is why `localhost` is allowed past the SSRF guard in `.env.local`. Never do that in production.
 
 ## Quality checks
 
@@ -138,6 +141,26 @@ pnpm test        # needs Postgres + Redis (pnpm infra:up) and a pulse_test datab
 | `apps/worker` | 33 | HTTP checks against a local server (timeouts, redirects, keyword, SSRF via redirect and DNS), alert idempotency under races, row-lock serialisation, scheduler `SKIP LOCKED` concurrency, rollups and retention |
 
 CI runs lint, typecheck, tests (with Postgres and Redis service containers), the build and the Docker image build on every push.
+
+## Deployment
+
+The live demo runs on free tiers. Everything redeploys automatically on every push to `main`.
+
+| Part | Host | Notes |
+| --- | --- | --- |
+| Web (Next.js) | Vercel | Root directory `apps/web`. Proxies `/api/*` to the API, so session cookies are first-party. |
+| API + worker + demo server | Render (free web service) | One container (`PULSE_SERVICE=all`, [docker/all-in-one.mjs](docker/all-in-one.mjs)), defined in [render.yaml](render.yaml). Deploys after CI passes. |
+| Postgres | Supabase (free) | Session pooler URL. Migrations and the demo seed run on start. |
+| Redis | Redis Cloud (free, 30 MB) | BullMQ queues, rate limits, caches and the realtime fan-out. |
+
+Why one container? Render's free tier allows one always-on service per workspace, and Pulse's checker must run continuously. In a paid setup the API, the worker and the demo server are separate services, as in `docker-compose.yml`, and the worker scales horizontally.
+
+Vercel environment variables:
+
+- `API_INTERNAL_URL`: the Render URL, where Next proxies `/api/*`.
+- `NEXT_PUBLIC_REALTIME_URL`: the same URL, for the WebSocket.
+
+Render needs `DATABASE_URL` and `REDIS_URL`; the rest is in `render.yaml`. On the public demo, `DEMO_READ_ONLY=true` stops visitors from changing the shared demo account, and email alerts go to the logs unless `RESEND_API_KEY` is set.
 
 ## Configuration
 

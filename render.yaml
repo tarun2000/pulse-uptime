@@ -1,0 +1,51 @@
+# Render Blueprint: the Pulse backend on Render's free tier.
+#
+# Free web services allow ONE always-on service per workspace, so this runs the api, the
+# worker and the demo server in a single container (PULSE_SERVICE=all, see
+# docker/all-in-one.mjs). Postgres and Redis are external free services:
+#   DATABASE_URL  Supabase (session pooler connection string, port 5432)
+#   REDIS_URL     Redis Cloud free database
+# The web app is deployed separately on Vercel and proxies /api/* to this service.
+#
+# Deploys automatically on every push to main, once the GitHub Actions CI checks pass.
+services:
+  - type: web
+    name: pulseuptime-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./docker/app.Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PULSE_SERVICE
+        value: all
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: RUN_SEED
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SIGNING_SECRET
+        generateValue: true
+      - key: APP_URL
+        value: https://pulseuptime.vercel.app
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DEMO_READ_ONLY
+        value: "true"
+      # The landing page reaches the demo server's controls through the web app's /api proxy.
+      - key: FLAKY_PUBLIC_URL
+        value: /api/demo-target
+      - key: CHECK_CONCURRENCY
+        value: "20"
+      - key: LOG_LEVEL
+        value: info
