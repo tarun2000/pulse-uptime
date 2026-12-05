@@ -13,12 +13,28 @@ if [ "$PULSE_SERVICE" = "all" ] && [ -z "$FLAKY_URL" ] && [ -n "${APP_PUBLIC_API
   export FLAKY_URL
 fi
 
+# Append a connection cap unless the URL already has one (pooled databases have tight limits).
+with_limit() {
+  case "$1" in
+    *connection_limit=*) printf %s "$1" ;;
+    *\?*) printf %s "$1&connection_limit=$2" ;;
+    *) printf %s "$1?connection_limit=$2" ;;
+  esac
+}
+
 if [ "$PULSE_SERVICE" != "worker" ] && [ "$RUN_MIGRATIONS" = "true" ]; then
   echo "applying migrations"
-  (cd /repo/packages/db && npx prisma migrate deploy)
+  # Retry: during a deploy the previous container still holds connections for a few seconds.
+  attempt=1
+  until (cd /repo/packages/db && DATABASE_URL="$(with_limit "$DATABASE_URL" 1)" npx prisma migrate deploy); do
+    [ "$attempt" -ge 5 ] && { echo "migrations failed after $attempt attempts" >&2; exit 1; }
+    echo "migrate failed (attempt $attempt), retrying in $((attempt * 5))s"
+    sleep $((attempt * 5))
+    attempt=$((attempt + 1))
+  done
   if [ "$RUN_SEED" = "true" ]; then
-    echo "seeding demo data (skipped if already present)"
-    (cd /repo/packages/db && npx tsx prisma/seed.ts)
+    echo "seeding demo data (existing demo data is kept)"
+    (cd /repo/packages/db && DATABASE_URL="$(with_limit "$DATABASE_URL" 2)" npx tsx prisma/seed.ts)
   fi
 fi
 

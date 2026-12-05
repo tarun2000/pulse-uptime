@@ -21,14 +21,22 @@ const shared = {
   FLAKY_URL: process.env.FLAKY_URL || (publicUrl ? `${publicUrl}/demo-target/health` : ""),
 };
 
+// Free poolers cap connections (Supabase's session pooler: 15 for the whole project). During a
+// deploy the old and new containers overlap, so each process gets a small Prisma pool:
+// 2 containers x (api 3 + worker 3) + 1 for migrations = 13.
+function withConnectionLimit(url, n) {
+  if (!url || /[?&]connection_limit=/.test(url)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}connection_limit=${n}&pool_timeout=20`;
+}
+
 const children = {
   api: {
     args: ["--enable-source-maps", "--max-old-space-size=160", "apps/api/dist/index.js"],
-    env: { ...shared, FLAKY_PROXY_TARGET: `http://127.0.0.1:${FLAKY_PORT}` },
+    env: { ...shared, DATABASE_URL: withConnectionLimit(shared.DATABASE_URL, 3), FLAKY_PROXY_TARGET: `http://127.0.0.1:${FLAKY_PORT}` },
   },
   worker: {
     args: ["--enable-source-maps", "--max-old-space-size=160", "apps/worker/dist/index.js"],
-    env: { ...shared, CHECK_CONCURRENCY: process.env.CHECK_CONCURRENCY || "20" },
+    env: { ...shared, DATABASE_URL: withConnectionLimit(shared.DATABASE_URL, 3), CHECK_CONCURRENCY: process.env.CHECK_CONCURRENCY || "20" },
   },
   flaky: {
     args: ["--max-old-space-size=48", "apps/flaky/server.mjs"],
